@@ -1,0 +1,518 @@
+:root {
+  --color-canvas: #f7f6f5;
+  --color-paper: #ffffff;
+  --color-paper-border: #dfdddc;
+  --color-ink: #161313;
+  --color-ink-muted: #44403b;
+  --color-ink-title: #37383c;
+  --color-highlight-pending: #fec9d4;
+  --color-highlight-active: #e8325a;
+  --color-toolbar: #000000;
+  --color-toolbar-active: #3e3c39;
+  --color-tick: #eeecea;
+  --color-tick-major: #98938e;
+  --color-pill: #1c1f21;
+  --font-serif: 'Libertinus Serif', Georgia, serif;
+  --font-sans: 'Libertinus Sans', 'Helvetica Neue', sans-serif;
+  --panel-width: 528px;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--color-canvas);
+  font-family: var(--font-serif);
+  color: var(--color-ink);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+.stage {
+  min-height: 100%;
+  display: grid;
+  place-items: center;
+  padding: 48px 16px;
+  /* Cards travel on transforms; never let them create a horizontal scrollbar. */
+  overflow-x: clip;
+}
+
+.spread {
+  display: flex;
+  align-items: stretch;
+  max-width: 100%;
+}
+
+/* ---------- Research → Deliver ---------- */
+
+.deliver-shell {
+  position: relative;
+  z-index: 1;
+  display: flex;
+}
+
+/* The push layer carries the arrival overshoot. It scales from the edge Deliver emerges
+   from, so the card reads as pressing outward into its column. */
+.deliver-push {
+  position: relative;
+  display: flex;
+  transform-origin: left center;
+}
+
+/* Separation shadow lives on its own layer so only its opacity animates. */
+.deliver-shadow {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  opacity: 0;
+  box-shadow:
+    0 18px 40px -12px rgba(57, 57, 57, 0.22),
+    0 2px 6px rgba(57, 57, 57, 0.06);
+}
+
+.deliver-shell .viz-panel {
+  position: relative;
+  z-index: 1;
+}
+
+/* Content stays subdued while the card travels, then fades in once the layout has landed.
+   Leaving is faster than arriving, with no delay. */
+.deliver-shell .viz-panel > * {
+  opacity: 0;
+  transition: opacity 100ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.deliver-shell[data-open='true'] .viz-panel > * {
+  opacity: 1;
+  transition: opacity var(--content-fade, 150ms) cubic-bezier(0.23, 1, 0.32, 1)
+    var(--content-delay, 180ms);
+}
+
+/* ---------- Paper ---------- */
+
+.paper,
+.viz-panel {
+  width: var(--panel-width);
+  max-width: 100%;
+  background: var(--color-paper);
+  border: 1px solid var(--color-paper-border);
+  filter: drop-shadow(0 0 1.5px rgba(57, 57, 57, 0.04));
+}
+
+.paper {
+  display: flex;
+  flex-direction: column;
+  gap: 15px;
+  padding: 64px 56px;
+}
+
+.paper-title {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 400;
+  line-height: 1.1;
+  letter-spacing: -0.24px;
+  color: var(--color-ink);
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  letter-spacing: -0.12px;
+}
+
+.section-heading {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--color-ink);
+}
+
+.section-body {
+  margin: 0;
+  line-height: 1.25;
+  color: var(--color-ink-muted);
+}
+
+.paper-columns {
+  display: flex;
+  gap: 24px;
+  align-items: flex-start;
+}
+
+.paper-column {
+  flex: 1 0 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.paper-column.is-tight {
+  gap: 12px;
+}
+
+/* ---------- Highlight ---------- */
+
+.paper {
+  position: relative;
+}
+
+/* Text sits above the drawn highlight; the browser's own selection paint is hidden. */
+.paper > :not(.highlight-layer, .selection-toolbar, .selection-hint-position) {
+  position: relative;
+  z-index: 1;
+}
+
+.paper ::selection {
+  background: transparent;
+}
+
+::highlight(paper-active) {
+  color: #fff;
+}
+
+.highlight-layer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+  z-index: 0;
+  transition: opacity 120ms ease-out;
+}
+
+.highlight-layer[data-empty='true'] {
+  opacity: 0;
+  transition: none;
+}
+
+.highlight-fill {
+  fill: var(--color-highlight-pending);
+}
+
+.highlight-handle {
+  fill: var(--color-highlight-active);
+}
+
+.highlight-layer.tone-active .highlight-fill {
+  fill: var(--color-highlight-active);
+}
+
+.highlight-layer.tone-active .highlight-handle {
+  display: none;
+}
+
+/* ---------- Selection toolbar ---------- */
+
+.selection-toolbar {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 2;
+  will-change: transform, opacity;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 30px;
+  padding: 4px;
+  border-radius: 8px;
+  background: var(--color-toolbar);
+}
+
+.toolbar-button {
+  display: flex;
+  padding: 4px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  cursor: pointer;
+  transition:
+    background-color 120ms ease-out,
+    transform 120ms ease-out;
+}
+
+.toolbar-button:hover {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.toolbar-button:active {
+  transform: scale(0.94);
+}
+
+.toolbar-button:focus-visible {
+  outline: 2px solid var(--color-highlight-pending);
+  outline-offset: 1px;
+}
+
+.toolbar-button.is-active,
+.toolbar-button.is-active:hover {
+  background: var(--color-toolbar-active);
+}
+
+@media (hover: none) {
+  .toolbar-button:hover {
+    background: transparent;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .toolbar-button {
+    transition: none;
+  }
+  .toolbar-button:active {
+    transform: none;
+  }
+}
+
+/* ---------- Selection hint (too-short selection) ---------- */
+
+.selection-hint-position {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 2;
+}
+
+/* Same surface as the toolbar. */
+.selection-hint {
+  display: flex;
+  align-items: center;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 8px;
+  background: var(--color-toolbar);
+  color: #fff;
+  font-family: var(--font-sans);
+  font-size: 12px;
+  line-height: 1;
+  letter-spacing: -0.12px;
+  white-space: nowrap;
+  user-select: none;
+}
+
+.toolbar-button img {
+  display: block;
+}
+
+/* ---------- Visualization panel ---------- */
+
+.viz-panel {
+  position: relative;
+  user-select: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 64px 33px 56px;
+}
+
+.viz-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: -0.16px;
+  color: var(--color-ink-title);
+}
+
+.viz-figure {
+  position: relative;
+  width: 320px;
+  height: 320px;
+  margin-top: auto;
+  /* The liver morph draws slightly past its box (roughened edge); never crop it. */
+  overflow: visible;
+}
+
+.viz-image {
+  position: absolute;
+  left: 0.09%;
+  top: 2.97%;
+  width: 320px;
+  height: 320px;
+}
+
+.viz-caption {
+  margin: 0;
+  font-family: var(--font-sans);
+  font-size: 12px;
+  line-height: 1.25;
+  letter-spacing: -0.12px;
+  color: var(--color-ink-muted);
+  text-align: center;
+  margin-bottom: 40px;
+}
+
+/* ---------- Scrubber ---------- */
+
+.scrubber {
+  position: relative;
+  display: flex;
+  touch-action: none;
+  cursor: ew-resize;
+  border-radius: 2px;
+  align-items: flex-end;
+  gap: 8px;
+  height: 24px;
+  margin-top: auto;
+}
+
+/*
+ * Every stroke keeps its slot. Height, thickness (scaleX, so neighbours never shift) and
+ * colour are written per frame by the scrub dial's spring loop.
+ */
+.tick {
+  position: relative;
+  flex: none;
+  width: 2px;
+  height: var(--inactive-h, 24px);
+  border-radius: 4px;
+  background: var(--color-tick);
+  /* Grown with scaleY from the baseline: no layout per frame while scrubbing. */
+  transform-origin: 50% 100%;
+  will-change: transform;
+}
+
+.tick.is-major {
+  background: var(--color-tick-major);
+}
+
+/* Pinned beside its checkpoint stroke, top-aligned with the stroke's active height. */
+.stage-pill {
+  position: absolute;
+  bottom: calc(var(--active-h, 80px) - 17px);
+  padding: 2px 6px;
+  border-radius: 100px;
+  background: var(--color-pill);
+  font-family: var(--font-sans);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: -0.1px;
+  color: #fff;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transform: scale(var(--label-scale, 0.9));
+  transform-origin: left center;
+  transition:
+    opacity calc(var(--label-duration, 150ms) * 0.8) ease-out,
+    transform var(--label-duration, 150ms) cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+
+.stage-pill.is-visible {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.stage-pill.is-flipped {
+  transform-origin: right center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stage-pill,
+  .stage-pill.is-visible {
+    transform: none;
+  }
+}
+
+.scrubber:focus-visible {
+  outline: 2px solid var(--color-highlight-active);
+  outline-offset: 6px;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* ---------- Prototype screen switcher ---------- */
+
+.screen-switcher {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.06);
+  font-family: var(--font-sans);
+  font-size: 12px;
+}
+
+.screen-switcher a {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 5px;
+  color: var(--color-ink-muted);
+  text-decoration: none;
+}
+
+.screen-switcher a[aria-current='page'] {
+  background: var(--color-paper);
+  color: var(--color-ink);
+}
+
+@media (max-width: 1099.98px) {
+  .spread {
+    flex-direction: column;
+  }
+}
+
+@media (max-width: 560px) {
+  .paper {
+    padding: 40px 24px;
+  }
+  .paper-columns {
+    flex-direction: column;
+    gap: 16px;
+  }
+}
+
+/* ---------- DialKit motion notes (development only) ---------- */
+
+.dial-note {
+  color: #fff;
+  margin-top: 8px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: color-mix(in srgb, currentColor 6%, transparent);
+  font-family: -apple-system, BlinkMacSystemFont, 'Inter', system-ui, sans-serif;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.dial-note p {
+  margin: 0;
+}
+
+.dial-note-motion {
+  opacity: 1;
+}
+
+.dial-note-feel {
+  margin-top: 4px !important;
+  opacity: 0.7;
+}
