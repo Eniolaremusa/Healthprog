@@ -170,7 +170,8 @@ export function App() {
     setRoute({ screen: next, stage: 0 });
   }, []);
 
-  // Hash navigation (switcher, number keys, first load) applies each screen's preset.
+  // The hash (first load, back/forward) applies each screen's preset. Moving between
+  // screens otherwise happens only through the interaction itself.
   useEffect(() => {
     const applyPreset = () => {
       const next = parseHash();
@@ -195,23 +196,8 @@ export function App() {
       }
     };
     applyPreset();
-    const onKey = (e: KeyboardEvent) => {
-      const t = e.target as HTMLElement;
-      if (
-        t.closest?.('input, textarea, select, [contenteditable="true"]') ||
-        isDialKit(t)
-      )
-        return;
-      const i = Number(e.key) - 1;
-      if (SCREENS[i] && !e.metaKey && !e.ctrlKey)
-        window.location.hash = SCREENS[i];
-    };
     window.addEventListener("hashchange", applyPreset);
-    window.addEventListener("keydown", onKey);
-    return () => {
-      window.removeEventListener("hashchange", applyPreset);
-      window.removeEventListener("keydown", onKey);
-    };
+    return () => window.removeEventListener("hashchange", applyPreset);
   }, []);
 
   // The real browser selection is the source of truth; the highlight layer only draws it.
@@ -536,17 +522,6 @@ export function App() {
           }
         />
 
-        <nav className="screen-switcher" aria-label="Prototype screens">
-          {SCREENS.map((s, i) => (
-            <a
-              key={s}
-              href={`#${s}`}
-              aria-current={s === screen ? "page" : undefined}
-            >
-              {i + 1}
-            </a>
-          ))}
-        </nav>
       </main>
       <DialRoot position="top-right" />
       {import.meta.env.DEV && (
