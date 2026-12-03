@@ -126,7 +126,7 @@ export function useVisualizationTriggerTuning() {
           { value: 'a', label: 'A: Select + Toolbar' },
           { value: 'b', label: 'B: Hover + Click' },
         ],
-        default: 'a',
+        default: 'b',
       },
       /** B: how long the pointer rests on the marker before the passage previews. */
       hoverDelay: [120, 0, 600, 10],
