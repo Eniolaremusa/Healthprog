@@ -1,4 +1,5 @@
 import {
+  type CSSProperties,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -21,7 +22,9 @@ import {
   useDeliverTransitionTuning,
   useSelectionValidationTuning,
   useToolbarTuning,
+  useVisualizationTriggerTuning,
 } from "./tuning";
+import { usePassagePreview } from "./usePassagePreview";
 import { DeliverSpread } from "./DeliverSpread";
 import { SelectionHint } from "./SelectionHint";
 import { DialNote } from "./dev/DialNote";
@@ -36,7 +39,6 @@ type Screen = (typeof SCREENS)[number];
 
 /** Passage the static #highlight / #visualize screens preselect. */
 const PRESET_SECTION = "hepatic";
-const ACTIVE_HIGHLIGHT = "paper-active";
 
 /** A selection needs at least this many non-space characters to offer actions. */
 const MIN_SELECTION_CHARS = 2;
@@ -59,11 +61,71 @@ function parseHash(): { screen: Screen; stage: number } {
   return { screen, stage: Math.max(0, stage) };
 }
 
-function PaperSection({ section }: { section: Section }) {
+function PaperSection({
+  section,
+  side,
+  active,
+  showMarker,
+  onVisualize,
+  onPreviewStart,
+  onPreviewEnd,
+}: {
+  section: Section;
+  /** Version B only: the marker is the single visualization trigger. */
+  showMarker: boolean;
+  onPreviewStart: (body: HTMLElement, sectionId: string) => void;
+  onPreviewEnd: () => void;
+  /** Which page margin the marker sits in: the one beside this section's column. */
+  side: "left" | "right";
+  /** This passage is the one currently visualized. */
+  active: boolean;
+  onVisualize: (body: HTMLElement) => void;
+}) {
+  const bodyRef = useRef<HTMLParagraphElement>(null);
   return (
-    <section className="section" data-section={section.id}>
+    <section
+      className="section"
+      data-section={section.id}
+      data-visualizes={section.visualizes || undefined}
+    >
       <h2 className="section-heading">{section.heading}</h2>
-      <p className="section-body">{section.body}</p>
+      <p ref={bodyRef} className="section-body">
+        {section.body}
+      </p>
+      {section.visualizes && showMarker && (
+        <button
+          type="button"
+          className="visualize-marker"
+          data-side={side}
+          data-active={active || undefined}
+          data-highlight-ignore
+          aria-label={
+            active
+              ? `Close ${section.heading.toLowerCase()} visualization`
+              : `Visualize ${section.heading.toLowerCase()}`
+          }
+          aria-pressed={active}
+          data-tooltip={active ? "Close" : "Visualize"}
+          // Don't let the press disturb the reader's selection before the click lands.
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => bodyRef.current && onVisualize(bodyRef.current)}
+          // Hover (mouse/pen) or keyboard focus previews the passage; touch just taps.
+          onPointerEnter={(e) => {
+            if (e.pointerType !== "touch" && bodyRef.current)
+              onPreviewStart(bodyRef.current, section.id);
+          }}
+          onPointerLeave={(e) => {
+            if (e.pointerType !== "touch") onPreviewEnd();
+          }}
+          onFocus={(e) => {
+            if (e.currentTarget.matches(":focus-visible") && bodyRef.current)
+              onPreviewStart(bodyRef.current, section.id);
+          }}
+          onBlur={onPreviewEnd}
+        >
+          <span className="visualize-marker-icon" aria-hidden="true" />
+        </button>
+      )}
     </section>
   );
 }
@@ -84,6 +146,12 @@ export function App() {
   const [visualized, setVisualized] = useState<Range | null>(null);
   const visualizedRef = useRef(visualized);
   visualizedRef.current = visualized;
+  const triggerTuning = useVisualizationTriggerTuning();
+  /** Version B: hover the margin marker to preview, click it to visualize. No toolbar. */
+  const versionB = triggerTuning.version === "b";
+  const preview = usePassagePreview(triggerTuning);
+  /** After a marker click, don't preview again until the pointer/focus leaves it. */
+  const previewSuppressed = useRef(false);
   const transitionTuning = useDeliverTransitionTuning((path) => {
     if (path === "toggle") toggleDeliverRef.current();
   });
@@ -91,6 +159,8 @@ export function App() {
 
   const screenRef = useRef(screen);
   screenRef.current = screen;
+  const versionBRef = useRef(versionB);
+  versionBRef.current = versionB;
   const rangeRef = useRef(range);
   rangeRef.current = range;
 
@@ -209,7 +279,12 @@ export function App() {
     const meaningful =
       range &&
       range.toString().replace(/\s/g, "").length >= MIN_SELECTION_CHARS;
-    if (!offersActions || dragging || !meaningful || !paperEl)
+    if (
+      !(offersActions || showingVisualized) ||
+      dragging ||
+      !meaningful ||
+      !paperEl
+    )
       return setAnchor(null);
     const lines = lineRects(range, paperEl);
     if (!lines.length) return setAnchor(null);
@@ -220,14 +295,19 @@ export function App() {
       bottom: Math.max(...lines.map((l) => l.bottom)),
       lineCount: lines.length,
     });
-  }, [offersActions, dragging, range]);
+  }, [offersActions, showingVisualized, dragging, range]);
 
   // Validated on release only (anchor is null while dragging): short selections get a
   // nudge instead of actions.
   const longEnough =
     anchor !== null && anchor.lineCount >= validationTuning.minimumLines;
-  const toolbarAnchor = longEnough ? anchor : null;
-  const hintAnchor = anchor && !longEnough ? anchor : null;
+  // Over the visualized passage the toolbar only offers to close the visualization.
+  // Version B has no toolbar at all: the margin marker is the only trigger.
+  const toolbarAnchor =
+    !versionB && longEnough && !showingVisualized ? anchor : null;
+  const closeAnchor = !versionB && showingVisualized ? anchor : null;
+  const hintAnchor =
+    !versionB && anchor && !longEnough && !showingVisualized ? anchor : null;
 
   // Identity of the selection, so the toolbar restarts its entrance only when it changes.
   const selectionCount = useRef(0);
@@ -236,16 +316,17 @@ export function App() {
     [range],
   );
 
-  // Visualized passage: white text over the active highlight, without touching the selection.
-  useEffect(() => {
-    const registry = (
-      globalThis.CSS as unknown as { highlights?: Map<string, unknown> }
-    ).highlights;
-    if (!registry || typeof Highlight === "undefined") return;
-    if (showingVisualized && range)
-      registry.set(ACTIVE_HIGHLIGHT, new Highlight(range));
-    else registry.delete(ACTIVE_HIGHLIGHT);
-  }, [showingVisualized, range]);
+  // The section the visualized passage belongs to, so its marker can show it's open.
+  const activeSection =
+    screen === "visualize" && visualized
+      ? ((
+          visualized.commonAncestorContainer instanceof Element
+            ? visualized.commonAncestorContainer
+            : visualized.commonAncestorContainer.parentElement
+        )
+          ?.closest("[data-section]")
+          ?.getAttribute("data-section") ?? null)
+      : null;
 
   const dismissSelection = () => window.getSelection()?.removeAllRanges();
 
@@ -257,9 +338,23 @@ export function App() {
     window.getSelection()?.removeAllRanges();
   };
 
-  /** Back to the Research-only view; the passage stays highlighted with its actions. */
+  /**
+   * Back to the Research-only view. A: the passage stays highlighted with its actions.
+   * B: there are no actions, so the highlight clears with the preview's removal motion.
+   */
   const closeDeliver = () => {
-    if (visualizedRef.current) setRange(visualizedRef.current);
+    const passage = visualizedRef.current;
+    if (versionBRef.current) {
+      const start = passage?.startContainer;
+      const body = (
+        start instanceof Element ? start : start?.parentElement
+      )?.closest<HTMLElement>(".section-body");
+      setRange(null);
+      goTo("reading");
+      if (body) preview.dismiss(body);
+      return;
+    }
+    if (passage) setRange(passage);
     goTo("highlight");
   };
 
@@ -291,6 +386,39 @@ export function App() {
     return () => window.removeEventListener("keydown", onKey);
   });
 
+  /** Margin marker: visualize the whole passage, or close it if it's the one showing. */
+  const onMarker = (body: HTMLElement) => {
+    previewSuppressed.current = true;
+    if (activeSection && body.closest(`[data-section="${activeSection}"]`))
+      return closeDeliver();
+    // The preview hands over to the real visualized range in the same frame, so the
+    // highlight carries straight through the Research → Deliver transition.
+    preview.clear();
+    const r = document.createRange();
+    r.selectNodeContents(body);
+    openDeliver(r);
+  };
+
+  const onPreviewStart = (body: HTMLElement, sectionId: string) => {
+    if (!versionB || previewSuppressed.current || dragging) return;
+    // Already highlighted as the visualized passage: nothing to preview.
+    if (sectionId === activeSection) return;
+    // A reader's own selection outside Deliver wins over a hover preview.
+    if (range && screen !== "visualize") return;
+    preview.start(body);
+  };
+
+  const onPreviewEnd = () => {
+    previewSuppressed.current = false;
+    preview.end();
+  };
+
+  // Switching versions applies immediately: drop any preview in flight.
+  useEffect(() => {
+    preview.clear();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [versionB]);
+
   const onToolbarAction = (action: ToolbarAction) => {
     if (action !== "visualize" || !rangeRef.current) return;
     openDeliver(rangeRef.current);
@@ -305,6 +433,14 @@ export function App() {
           research={(motionProps) => (
             <motion.article
               {...motionProps}
+              style={
+                {
+                  ...motionProps.style,
+                  // Fade-mode preview drives the highlight layer's opacity.
+                  "--hl-opacity": preview.fade.opacity,
+                  "--hl-fade": `${preview.fade.ms}ms`,
+                } as CSSProperties
+              }
               ref={paperRef}
               className="paper"
               aria-label="Research document"
@@ -318,10 +454,12 @@ export function App() {
             >
               <HighlightLayer
                 containerRef={paperRef}
-                range={range}
-                backward={backward}
-                dragging={dragging}
-                tone={showingVisualized ? "active" : "pending"}
+                range={preview.range ?? range}
+                backward={preview.range ? false : backward}
+                dragging={dragging || preview.sweeping}
+                tone={
+                  !preview.range && showingVisualized ? "active" : "pending"
+                }
                 tuning={highlightTuning}
               />
 
@@ -345,7 +483,16 @@ export function App() {
                     }
                   >
                     {column.map((s) => (
-                      <PaperSection key={s.id} section={s} />
+                      <PaperSection
+                        key={s.id}
+                        section={s}
+                        side={i === 0 ? "left" : "right"}
+                        active={activeSection === s.id}
+                        showMarker={versionB}
+                        onVisualize={onMarker}
+                        onPreviewStart={onPreviewStart}
+                        onPreviewEnd={onPreviewEnd}
+                      />
                     ))}
                   </div>
                 ))}
@@ -366,6 +513,16 @@ export function App() {
                 active="visualize"
                 onAction={onToolbarAction}
                 onDismiss={dismissSelection}
+              />
+              <SelectionToolbar
+                variant="close"
+                placement="below"
+                anchor={closeAnchor}
+                anchorKey={anchorKey}
+                containerRef={paperRef}
+                tuning={toolbarTuning}
+                onAction={closeDeliver}
+                onDismiss={closeDeliver}
               />
             </motion.article>
           )}

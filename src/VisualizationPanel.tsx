@@ -44,10 +44,16 @@ const ANNOUNCE_DELAY = 300;
 
 const TICK = 'rgb(238 236 234)';
 const TICK_MAJOR = 'rgb(152 147 142)';
-const PINK = 'rgb(232 50 90)';
+const ACCENT = 'rgb(85 27 200)';
 /** Blend in CSS so the gray can be any colour format the DialKit picker produces. */
 const mix = (base: string, over: string, t: number) =>
   t <= 0 ? base : `color-mix(in srgb, ${over} ${(Math.min(1, t) * 100).toFixed(1)}%, ${base})`;
+
+/** The click's recoil pulse relative to the expansion spring (stiffer, less damped). */
+const PULSE_STIFFNESS = 2.2 / 1.3;
+const PULSE_DAMPING = 0.42 / 0.69;
+/** Dial speed (strokes/s) at which the liver's lean reaches ~76% of its intensity. */
+const LEAN_SPEED = 12;
 
 /* ---------- Springs with mass (local so tuning can drive every parameter live) ---------- */
 
@@ -134,8 +140,12 @@ export function VisualizationPanel({
     frame: 0,
     last: 0,
     reduced: false,
+    liverTuning,
+    lean: spring(0), // organic motion of the liver: -1…1 carry toward the scrub direction
+    swing: spring(0), // the liver's swing about its top edge, trailing the carry
   });
   m.current.tuning = tuning;
+  m.current.liverTuning = liverTuning;
   // Dev only: expose the live motion state for recording and auditing the interaction.
   if (import.meta.env.DEV) (window as unknown as { __dial?: unknown }).__dial = m.current;
   m.current.checkpoints = checkpoints;
@@ -173,7 +183,7 @@ export function VisualizationPanel({
         if (ant.index === cpIndex && ant.amount > 0) {
           const a = ant.amount * ant.amount;
           height *= 1 + 0.2 * a;
-          color = mix(color, PINK, 0.45 * a);
+          color = mix(color, ACCENT, 0.45 * a);
         }
 
         // Click: the engage spring carries it to full height and pink, then the pulse gives
@@ -181,7 +191,7 @@ export function VisualizationPanel({
         const e = s.engage[cpIndex].x;
         const pulse = s.pulse[cpIndex].x;
         height = lerp(height, activeHeight, e) * (1 + pulse);
-        color = mix(color, PINK, clamp(e, 0, 1));
+        color = mix(color, ACCENT, clamp(e, 0, 1));
         scaleX = lerp(scaleX, thick, clamp(e, 0, 1)) * (1 + pulse * 0.8);
       }
 
@@ -292,18 +302,44 @@ export function VisualizationPanel({
         s.wave.forEach((w) => step(w, dt, waveK, waveZeta, mass));
         // Tactile click: once the stroke has nearly reached full height, kick its pulse so the
         // whole stroke overshoots and recoils (a pulse at the start would be spent mid-rise).
+        // Checkpoint Animation: expansionStiffness and expansionDamping drive the expansion
+        // spring; the recoil pulse is stiffer and less damped in fixed proportion to them.
+        const { expansionStiffness } = t.checkpointAnimation;
         if (engaged !== -1 && !s.pulsed[engaged] && s.engage[engaged].x > 0.85) {
           s.pulsed[engaged] = true;
-          s.pulse[engaged].v += 14 * mode.overshoot;
+          s.pulse[engaged].v += 14 * mode.bounce;
         }
-        s.pulse.forEach((p) => step(p, dt, stiffness * 2.2, 0.42, mass));
+        s.pulse.forEach((p) => step(p, dt, expansionStiffness * PULSE_STIFFNESS, mode.expansionDamping * PULSE_DAMPING, mass));
         // Click: an underdamped spring for a small overshoot and quick recoil on the way in;
         // leaving uses the plain damping so the stroke relaxes without bouncing.
-        const clickZeta = lerp(Math.max(damping, 0.9), 0.3, mode.overshoot);
         s.engage.forEach((e) =>
-          step(e, dt, stiffness * 1.3, e.target === 1 ? clickZeta : Math.max(damping, 0.9), mass),
+          step(
+            e,
+            dt,
+            expansionStiffness,
+            e.target === 1 ? mode.expansionDamping : Math.max(damping, 0.9),
+            mass,
+          ),
         );
       }
+
+      // Organic motion, as a weighted object hung from its top edge. The carry follows the
+      // dial's speed (saturating) on a soft spring; the swing chases the carry on a slower,
+      // slightly underdamped one, so the lower body trails behind when scrubbing starts and
+      // eases once past rest when it stops (overlapping action) rather than moving in
+      // lockstep. Velocity-driven: continuous, reversible, still when the dial is still.
+      const om = s.liverTuning.organicMotion;
+      s.lean.target = om.motionEnabled && !s.reduced ? Math.tanh(s.pos.v / LEAN_SPEED) : 0;
+      s.swing.target = s.lean.x;
+      if (s.reduced) {
+        snap(s.lean);
+        snap(s.swing);
+      } else {
+        const ft = om.swingFollowThrough;
+        step(s.lean, dt, om.responsiveness, om.settlingDamping, 1);
+        step(s.swing, dt, om.responsiveness * lerp(1.6, 0.45, ft), lerp(1, 0.62, ft), 1);
+      }
+      liverRef.current?.setMotion(s.lean.x * om.carryDistance, s.swing.x * om.swingAngle);
 
       // Caption: the nearest stage (matching the liver, which is continuous), changed only
       // when the dial is slow or clicked in, so fast scrubbing doesn't flicker the text.
@@ -326,6 +362,8 @@ export function VisualizationPanel({
         !anticipating &&
         atRest(s.pos) &&
         atRest(s.offset) &&
+        atRest(s.lean, 0.001) &&
+        atRest(s.swing, 0.001) &&
         s.speed < 0.05 &&
         s.wave.every((w) => atRest(w)) &&
         s.engage.every((e) => atRest(e)) &&
@@ -346,7 +384,7 @@ export function VisualizationPanel({
   useEffect(() => {
     render();
     kick();
-  }, [tuning, render, kick]);
+  }, [tuning, liverTuning.organicMotion, render, kick]);
 
   useEffect(() => {
     const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -548,8 +586,8 @@ export function VisualizationPanel({
   const trackVars = {
     '--active-h': `${tuning.stroke.activeHeight}px`,
     '--inactive-h': `${tuning.stroke.inactiveHeight}px`,
-    '--label-duration': `${tuning.checkpoint.labelDuration}ms`,
-    '--label-scale': tuning.checkpoint.labelScale,
+    '--label-duration': `${tuning.checkpointAnimation.labelDuration}ms`,
+    '--label-scale': tuning.checkpointAnimation.labelScale,
     '--dial-gray': tuning.stroke.gray,
   } as CSSProperties;
 

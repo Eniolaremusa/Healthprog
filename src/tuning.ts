@@ -14,11 +14,11 @@ export function useHighlightTuning() {
       /** Damping ratio. 1 = no overshoot; lower allows a soft overshoot on reversal. */
       damping: [0.85, 0.4, 1.4, 0.01],
       /** Stretch of the surface: edge thinning at speed and lift while dragging. */
-      elasticity: [0.35, 0, 1, 0.01],
+      elasticity: [0.3, 0, 1, 0.01],
       /** Low-pass on the selection edge so character/word jumps glide instead of snapping. */
-      smoothing: [0.25, 0, 1, 0.01],
+      smoothing: [0.24, 0, 1, 0.01],
       /** How quickly the shape settles after release. */
-      settleSpeed: [1, 0.3, 2.5, 0.05],
+      settleSpeed: [0.8, 0.3, 2.5, 0.05],
     },
     { id: 'highlight', persist: true },
   );
@@ -36,13 +36,13 @@ export function useToolbarTuning() {
           { value: 'above', label: 'A — Above selection' },
           { value: 'below', label: 'B — Below selection' },
         ],
-        default: 'above',
+        default: 'below',
       },
-      entranceDelay: [180, 0, 600, 10],
+      entranceDelay: [150, 0, 600, 10],
       initialScale: [0.9, 0.6, 1, 0.01],
       motion: { type: 'spring', visualDuration: 0.2, bounce: 0.1 },
       verticalOffset: [6, 0, 24, 1],
-      selectionGap: [8, 0, 32, 1],
+      selectionGap: [2, 0, 32, 1],
     },
     { id: 'toolbar', persist: true },
   );
@@ -57,11 +57,11 @@ export function useSelectionValidationTuning() {
       /** Rendered lines a selection needs before it can be visualized. */
       minimumLines: [3, 1, 8, 1],
       /** Peak horizontal travel of the nudge, in px. */
-      shakeIntensity: [4, 0, 12, 0.5],
+      shakeIntensity: [3, 0, 12, 0.5],
       shakeDuration: [220, 80, 600, 10],
       messageDuration: [2000, 500, 6000, 100],
       /** Pause after the selection ends before the message appears. */
-      feedbackDelay: [150, 0, 600, 10],
+      feedbackDelay: [130, 0, 600, 10],
     },
     { id: 'selection-validation', persist: true },
   );
@@ -88,7 +88,7 @@ export function useDeliverTransitionTuning(onAction: (path: string) => void) {
       separation: [0.6, 0, 1, 0.01],
       overshoot: {
         /** One subtle push past the resting position as Deliver arrives. */
-        enabled: true,
+        enabled: false,
         mode: {
           type: 'select',
           options: [
@@ -114,3 +114,38 @@ export function useDeliverTransitionTuning(onAction: (path: string) => void) {
 }
 
 export type DeliverTransitionTuning = ReturnType<typeof useDeliverTransitionTuning>;
+
+export function useVisualizationTriggerTuning() {
+  return useDialKit(
+    'Visualization Trigger',
+    {
+      /** A: select text, then Visualize on the toolbar. B: hover the margin marker, click it. */
+      version: {
+        type: 'select',
+        options: [
+          { value: 'a', label: 'A: Select + Toolbar' },
+          { value: 'b', label: 'B: Hover + Click' },
+        ],
+        default: 'a',
+      },
+      /** B: how long the pointer rests on the marker before the passage previews. */
+      hoverDelay: [120, 0, 600, 10],
+      /** B: time for the preview highlight to cover the passage. */
+      revealDuration: [380, 80, 1200, 10],
+      /** B: Sweep selects the passage character by character; Fade shows it all at once. */
+      animation: {
+        type: 'select',
+        options: [
+          { value: 'sweep', label: 'Sweep' },
+          { value: 'fade', label: 'Fade' },
+        ],
+        default: 'sweep',
+      },
+      /** B: time for the preview to clear when the pointer leaves without clicking. */
+      removalDuration: [200, 60, 800, 10],
+    },
+    { id: 'visualization-trigger', persist: true },
+  );
+}
+
+export type VisualizationTriggerTuning = ReturnType<typeof useVisualizationTriggerTuning>;

@@ -5,13 +5,17 @@
   --color-ink: #161313;
   --color-ink-muted: #44403b;
   --color-ink-title: #37383c;
-  --color-highlight-pending: #fec9d4;
-  --color-highlight-active: #e8325a;
+  --color-highlight-pending: #d6c4f9;
+  --color-highlight-active: #551bc8;
   --color-toolbar: #000000;
   --color-toolbar-active: #3e3c39;
   --color-tick: #eeecea;
   --color-tick-major: #98938e;
   --color-pill: #1c1f21;
+  /* Separation shadow shared by the Research and Deliver cards. */
+  --card-shadow:
+    0 18px 40px -12px rgba(57, 57, 57, 0.22),
+    0 2px 6px rgba(57, 57, 57, 0.06);
   --font-serif: 'Libertinus Serif', Georgia, serif;
   --font-sans: 'Libertinus Sans', 'Helvetica Neue', sans-serif;
   --panel-width: 528px;
@@ -76,9 +80,7 @@ body {
   z-index: 0;
   pointer-events: none;
   opacity: 0;
-  box-shadow:
-    0 18px 40px -12px rgba(57, 57, 57, 0.22),
-    0 2px 6px rgba(57, 57, 57, 0.06);
+  box-shadow: var(--card-shadow);
 }
 
 .deliver-shell .viz-panel {
@@ -182,10 +184,6 @@ body {
   background: transparent;
 }
 
-::highlight(paper-active) {
-  color: #fff;
-}
-
 .highlight-layer {
   position: absolute;
   inset: 0;
@@ -194,7 +192,9 @@ body {
   overflow: visible;
   pointer-events: none;
   z-index: 0;
-  transition: opacity 120ms ease-out;
+  /* Version B's fade preview sets these on the paper; otherwise fully visible. */
+  opacity: var(--hl-opacity, 1);
+  transition: opacity var(--hl-fade, 120ms) ease-out;
 }
 
 .highlight-layer[data-empty='true'] {
@@ -207,10 +207,6 @@ body {
 }
 
 .highlight-handle {
-  fill: var(--color-highlight-active);
-}
-
-.highlight-layer.tone-active .highlight-fill {
   fill: var(--color-highlight-active);
 }
 
@@ -515,4 +511,147 @@ body {
 .dial-note-feel {
   margin-top: 4px !important;
   opacity: 0.7;
+}
+
+/* Organic motion: the whole illustration is carried and swings about its top edge (the liver's
+   top sits ~18% down the padded box), on the compositor. */
+.liver-morph {
+  transform-origin: 50% 18%;
+  will-change: transform;
+}
+
+/* Two-column view: Research has no right stroke where it meets Deliver (Figma 463:5926:
+   top, bottom and left only). Transparent rather than removed, so the width never shifts. */
+.spread.is-wide[data-open='true'] .paper {
+  border-right-color: transparent;
+}
+
+/* Research always carries the same separation shadow as Deliver (Separation sets both).
+   Its own layer, inset -1px so it hugs the border. */
+.spread .paper::after {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  z-index: -1;
+  pointer-events: none;
+  box-shadow: var(--card-shadow);
+  opacity: var(--separation, 0.6);
+}
+
+/* ---------- Visualize marker ----------
+   A quiet icon in the page margin beside passages that have a visualization. Hovering the
+   passage tints it; hovering the icon also underlines the passage it maps to. */
+
+.section[data-visualizes] {
+  position: relative;
+}
+
+.visualize-marker {
+  --marker-offset: 35px; /* centres the 14px icon in the 56px page margin */
+  position: absolute;
+  /* Heading line (15.6px) + gap (4px), centred on the body's first 15px line. */
+  top: 20px;
+  display: flex;
+  padding: 4px;
+  margin: -4px; /* bigger hit area, same visual position */
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--color-tick-major);
+  cursor: pointer;
+  user-select: none;
+  transition:
+    color 150ms cubic-bezier(0.23, 1, 0.32, 1),
+    transform 120ms ease-out;
+}
+
+.visualize-marker[data-side='right'] {
+  right: calc(-1 * var(--marker-offset));
+}
+
+.visualize-marker[data-side='left'] {
+  left: calc(-1 * var(--marker-offset));
+}
+
+.visualize-marker-icon {
+  width: 14px;
+  height: 14px;
+  background-color: currentColor;
+  -webkit-mask: url('/assets/icon-visual-intelligence.svg') center / contain no-repeat;
+  mask: url('/assets/icon-visual-intelligence.svg') center / contain no-repeat;
+}
+
+.visualize-marker[data-active] {
+  color: var(--color-highlight-active);
+}
+
+.visualize-marker:active {
+  transform: scale(0.94);
+}
+
+.visualize-marker:focus-visible {
+  outline: 2px solid var(--color-highlight-active);
+  outline-offset: 0;
+}
+
+/* Tooltip, styled like the toolbar; delayed so passing over the margin doesn't flash it. */
+.visualize-marker::after {
+  content: attr(data-tooltip);
+  position: absolute;
+  bottom: calc(100% + 6px);
+  /* Anchored to the icon's outer edge so it grows inward and never crosses the paper edge. */
+  right: 0;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: var(--color-toolbar);
+  color: #fff;
+  font-family: 'Libertinus Sans', system-ui, sans-serif;
+  font-size: 11px;
+  line-height: 1.2;
+  letter-spacing: 0;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(2px) scale(0.96);
+  transform-origin: 100% 100%;
+  transition:
+    opacity 120ms ease-out,
+    transform 120ms ease-out;
+}
+
+@media (hover: hover) {
+  .section[data-visualizes]:hover .visualize-marker {
+    color: var(--color-highlight-active);
+  }
+
+  .visualize-marker:hover::after {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    transition-delay: 300ms;
+  }
+
+}
+
+.visualize-marker:focus-visible::after {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+}
+
+.visualize-marker[data-side='left']::after {
+  right: auto;
+  left: 0;
+  transform-origin: 0% 100%;
+}
+
+@media (max-width: 560px) {
+  .visualize-marker {
+    --marker-offset: 19px; /* 24px margin on small screens */
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .visualize-marker,
+  .visualize-marker::after {
+    transition: none;
+  }
 }

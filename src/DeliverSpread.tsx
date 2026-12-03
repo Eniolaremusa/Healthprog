@@ -176,7 +176,15 @@ export function DeliverSpread({ open, tuning, research, deliver }: Props) {
   } as CSSProperties;
 
   return (
-    <div className={wide ? 'spread is-wide' : 'spread'}>
+    <div
+      className={wide ? 'spread is-wide' : 'spread'}
+      data-open={open}
+      style={
+        {
+          '--separation': tuning.separation,
+        } as CSSProperties
+      }
+    >
       {research({
         initial: false,
         animate: { x: wide && !open ? CENTRE_OFFSET : 0 },

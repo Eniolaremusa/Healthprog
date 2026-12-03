@@ -2,6 +2,8 @@ export type Section = {
   id: string;
   heading: string;
   body: string;
+  /** The passage has a visualization behind it: it gets a margin marker. */
+  visualizes?: boolean;
 };
 
 export const paper = {
@@ -30,11 +32,13 @@ export const paper = {
       {
         id: 'hepatic',
         heading: 'Hepatic injury',
+        visualizes: true,
         body: 'Long-term methotrexate exposure has been associated with elevated enzymes, fatty changes and chronic liver injury. Persistent hepatic injury may result in progressive collagen deposition, fibrous scarring and disruption of normal liver architecture, potentially culminating in cirrhosis.',
       },
       {
         id: 'renal',
         heading: 'Renal injury',
+        visualizes: true,
         body: 'Methotrexate is primarily eliminated through renal excretion. At high concentrations, precipitation within renal tubules may cause tubular obstruction and acute kidney injury. Impaired clearance can subsequently increase systemic toxicity.',
       },
       {

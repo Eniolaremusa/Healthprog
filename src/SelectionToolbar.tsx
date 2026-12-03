@@ -3,17 +3,24 @@ import { AnimatePresence, motion, type Transition } from 'motion/react';
 import type { ToolbarTuning } from './tuning';
 import { placeNearSelection, type Anchor, type Placement } from './placement';
 
-const actions = [
-  { id: 'visualize', label: 'Visualize', icon: '/assets/icon-visual-intelligence.svg' },
-  { id: 'highlight', label: 'Highlight', icon: '/assets/icon-marker.svg' },
-  { id: 'summarize', label: 'Summarize', icon: '/assets/icon-list-sparkle.svg' },
+const ACTIONS = [
+  { id: 'visualize', label: 'Visualize', icon: '/assets/icon-visual-intelligence.svg', size: 14 },
+  { id: 'highlight', label: 'Highlight', icon: '/assets/icon-marker.svg', size: 14 },
+  { id: 'summarize', label: 'Summarize', icon: '/assets/icon-list-sparkle.svg', size: 14 },
 ] as const;
 
-export type ToolbarAction = (typeof actions)[number]['id'];
+/** Shown over the visualized passage: one button that closes the visualization. */
+const CLOSE = [{ id: 'close', label: 'Close visualization', icon: '/assets/icon-circle-x.svg', size: 14 }] as const;
+
+export type ToolbarAction = (typeof ACTIONS)[number]['id'] | (typeof CLOSE)[number]['id'];
+export type ToolbarVariant = 'actions' | 'close';
 
 export type { Anchor } from './placement';
 /** Fallback size before the toolbar has been measured. */
-const FALLBACK_SIZE = { width: 82, height: 30 };
+const FALLBACK_SIZE: Record<ToolbarVariant, { width: number; height: number }> = {
+  actions: { width: 82, height: 30 },
+  close: { width: 30, height: 30 },
+};
 
 type Props = {
   /** Settled selection bounds; null hides the toolbar. */
@@ -22,14 +29,29 @@ type Props = {
   anchorKey: string;
   containerRef: RefObject<HTMLElement>;
   tuning: ToolbarTuning;
+  /** Which buttons to show; each variant should be its own instance so sizes don't mix. */
+  variant?: ToolbarVariant;
+  /** Overrides the tuned placement (the close toolbar always prefers below). */
+  placement?: Placement;
   active?: ToolbarAction;
   onAction?: (action: ToolbarAction) => void;
   onDismiss?: () => void;
 };
 
-export function SelectionToolbar({ anchor, anchorKey, containerRef, tuning, active, onAction, onDismiss }: Props) {
+export function SelectionToolbar({
+  anchor,
+  anchorKey,
+  containerRef,
+  tuning,
+  variant = 'actions',
+  placement: placementOverride,
+  active,
+  onAction,
+  onDismiss,
+}: Props) {
+  const actions = variant === 'close' ? CLOSE : ACTIONS;
   const [open, setOpen] = useState(false);
-  const [size, setSize] = useState(FALLBACK_SIZE);
+  const [size, setSize] = useState(FALLBACK_SIZE[variant]);
   const [, setViewportTick] = useState(0);
   const [focusIndex, setFocusIndex] = useState(0);
   const ref = useRef<HTMLDivElement>(null);
@@ -68,11 +90,33 @@ export function SelectionToolbar({ anchor, anchorKey, containerRef, tuning, acti
     };
   }, [open]);
 
+  // The container can still be moving when the toolbar opens (the Deliver spread animating
+  // open or closed). Re-place it each frame until the container has rested for a few frames,
+  // so the side it picks is never decided by a mid-animation position.
+  useEffect(() => {
+    if (!open) return;
+    let frame = 0;
+    let last = '';
+    let still = 0;
+    const watch = () => {
+      const r = containerRef.current?.getBoundingClientRect();
+      const key = r ? `${r.top.toFixed(1)},${r.left.toFixed(1)},${r.height.toFixed(1)}` : '';
+      if (key !== last) {
+        last = key;
+        still = 0;
+        setViewportTick((t) => t + 1);
+      } else if (++still > 10) return;
+      frame = requestAnimationFrame(watch);
+    };
+    frame = requestAnimationFrame(watch);
+    return () => cancelAnimationFrame(frame);
+  }, [open, anchorKey, containerRef]);
+
   const container = containerRef.current;
   const { placement, x, y } =
     anchor && container
-      ? placeNearSelection(anchor, container, size, tuning.placement as Placement, tuning.selectionGap)
-      : { placement: tuning.placement as Placement, x: 0, y: 0 };
+      ? placeNearSelection(anchor, container, size, (placementOverride ?? tuning.placement) as Placement, tuning.selectionGap)
+      : { placement: (placementOverride ?? tuning.placement) as Placement, x: 0, y: 0 };
 
   const above = placement === 'above';
   // The toolbar emerges from the selection: from below when above it, from above when below it.
@@ -103,8 +147,9 @@ export function SelectionToolbar({ anchor, anchorKey, containerRef, tuning, acti
           ref={ref}
           key="toolbar"
           className="selection-toolbar"
+          data-variant={variant}
           role="toolbar"
-          aria-label="Selection actions"
+          aria-label={variant === 'close' ? 'Visualization' : 'Selection actions'}
           aria-orientation="horizontal"
           data-highlight-ignore
           data-placement={placement}
@@ -133,7 +178,7 @@ export function SelectionToolbar({ anchor, anchorKey, containerRef, tuning, acti
               onFocus={() => setFocusIndex(i)}
               onClick={() => onAction?.(a.id)}
             >
-              <img src={a.icon} alt="" width={14} height={14} />
+              <img src={a.icon} alt="" width={a.size} height={a.size} />
             </button>
           ))}
         </motion.div>

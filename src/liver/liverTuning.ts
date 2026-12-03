@@ -66,6 +66,24 @@ export function useLiverTuning() {
         /** Easing of every other layer between its start and end threshold. */
         layers: curve('easeInOut'),
       },
+      /**
+       * The illustration moves like a weighted object hung from its top edge: it's carried a
+       * little toward the scrub direction while its lower body trails behind, then swings
+       * gently back to rest when the dial stops. Never scales, never moves on its own.
+       */
+      organicMotion: {
+        motionEnabled: true,
+        /** Horizontal carry (px) at full scrubbing speed. */
+        carryDistance: [5, 0, 12, 0.1],
+        /** Swing (degrees, about the top edge) at full scrubbing speed. */
+        swingAngle: [1.5, 0, 4, 0.05],
+        /** How quickly it picks up the dial's speed (spring stiffness). Lower = heavier. */
+        responsiveness: [60, 20, 300, 5],
+        /** Damping of the carry back to rest: 1 = no bounce, above 1 = slower glide. */
+        settlingDamping: [1, 0.7, 2, 0.01],
+        /** How far the swing trails the carry and eases past rest once. 0 = locked together. */
+        swingFollowThrough: [0.5, 0, 1, 0.01],
+      },
       thresholds: {
         textureStart: [0.15, 0, 4, 0.05],
         textureEnd: [2.2, 0, 4, 0.05],

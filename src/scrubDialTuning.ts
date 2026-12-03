@@ -23,8 +23,6 @@ export function useScrubDialTuning() {
         default: 'magnetic',
       },
       magnetism: {
-        /** 0 = no pull, 1 = full detent (the indicator holds at the notch while the pointer drifts). */
-        snapStrength: [0.85, 0, 1, 0.01],
         /** Reach of each checkpoint's pull, in strokes. Stages are 10–12 strokes apart. */
         snapRadius: [2, 0.5, 4, 0.1],
         /** Distance (strokes) at which the checkpoint clicks in, once the user has slowed. */
@@ -37,8 +35,6 @@ export function useScrubDialTuning() {
         /** Damping ratio: 1 = no overshoot. */
         damping: [0.85, 0.3, 1.5, 0.01],
         mass: [1, 0.3, 3, 0.05],
-        /** Extra bounce on the checkpoint click only: overshoot then a quick recoil. */
-        overshoot: [0.35, 0, 1, 0.01],
       },
       wave: {
         /** Lift (px) of the stroke under the scrub position. */
@@ -76,7 +72,22 @@ export function useScrubDialTuning() {
         settleStiffness: [220, 60, 800, 10],
         settleDamping: [0.9, 0.4, 1.5, 0.01],
       },
-      checkpoint: {
+      /**
+       * The click when the dial reaches a checkpoint: the short gray stroke expands into the
+       * tall pink one. These drive only that expansion; the dial's own spring is separate.
+       */
+      checkpointAnimation: {
+        /**
+         * Overshoot as the stroke reaches full height (the kick of the recoil pulse).
+         * 0 = no bounce. Was 0.35; 0.25 with the damping below is ~45% less peak overshoot.
+         */
+        expansionBounce: [0.25, 0, 1, 0.01],
+        /** How quickly the stroke grows to full height (spring stiffness). */
+        expansionStiffness: [676, 200, 1500, 10],
+        /** Damping ratio of the expansion: higher settles the bounce sooner (1 = none). */
+        expansionDamping: [0.76, 0.3, 1.2, 0.005],
+        /** Pull toward checkpoints: 0 = none, 1 = full detent (holds at the notch). */
+        magneticSnapStrength: [0.85, 0, 1, 0.01],
         /** Growth of a checkpoint stroke as the scrub position approaches it. */
         expansionScale: [1.25, 1, 1.8, 0.01],
         labelDuration: [150, 60, 400, 10],
@@ -100,23 +111,34 @@ export type ScrubDialTuning = ReturnType<typeof useScrubDialTuning>;
 export function resolveMode(t: ScrubDialTuning) {
   const mode = t.mode as ScrubMode;
   const m = t.magnetism;
+  const c = t.checkpointAnimation;
   if (mode === 'continuous') {
-    return { strength: 0, radius: m.snapRadius, dwellSnap: false, overshoot: 0, expansion: 1 };
+    return {
+      strength: 0,
+      radius: m.snapRadius,
+      dwellSnap: false,
+      bounce: 0,
+      expansionDamping: Math.max(c.expansionDamping, 0.9),
+      expansion: 1,
+    };
   }
   if (mode === 'strong') {
     return {
       strength: 1,
       radius: m.snapRadius * 1.4,
       dwellSnap: true,
-      overshoot: Math.min(1, t.spring.overshoot * 1.6 + 0.15),
-      expansion: 1 + (t.checkpoint.expansionScale - 1) * 1.5,
+      bounce: Math.min(1, c.expansionBounce * 1.6 + 0.15),
+      // Strong mode clicks harder: its damping drops in proportion (0.69 → 0.47 by default).
+      expansionDamping: c.expansionDamping * 0.68,
+      expansion: 1 + (c.expansionScale - 1) * 1.5,
     };
   }
   return {
-    strength: m.snapStrength,
+    strength: c.magneticSnapStrength,
     radius: m.snapRadius,
     dwellSnap: true,
-    overshoot: t.spring.overshoot,
-    expansion: t.checkpoint.expansionScale,
+    bounce: c.expansionBounce,
+    expansionDamping: c.expansionDamping,
+    expansion: c.expansionScale,
   };
 }

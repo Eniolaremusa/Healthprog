@@ -20,7 +20,11 @@ import { textures } from './textureClient';
  * the liver is exactly where the dial is.
  */
 
-export type LiverMorphHandle = { setProgress: (p: number) => void };
+export type LiverMorphHandle = {
+  setProgress: (p: number) => void;
+  /** Organic motion: shift (px) and tilt (deg) of the whole illustration, about its centre. */
+  setMotion: (x: number, rotate: number) => void;
+};
 
 const BASE = '/assets/liver/liver-base.png';
 const GALLBLADDER = '/assets/liver/liver-gallbladder.png';
@@ -156,6 +160,15 @@ export const LiverMorph = forwardRef<LiverMorphHandle, { tuning: LiverTuning; la
           if (Math.abs(p - latest.current.p) < 1e-4) return;
           latest.current.p = p;
           apply();
+        },
+        setMotion: (x: number, rotate: number) => {
+          const svg = root.current;
+          if (!svg) return;
+          // Below a hundredth of a pixel, drop the transform so the rest state is exact.
+          svg.style.transform =
+            Math.abs(x) < 0.01 && Math.abs(rotate) < 0.002
+              ? ''
+              : `translate3d(${x.toFixed(3)}px, 0, 0) rotate(${rotate.toFixed(4)}deg)`;
         },
       }),
       [apply],
